@@ -1,25 +1,17 @@
 import base64
 import inspect
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Any, TypedDict
+from typing import Any
 from uuid import UUID
 
 import sqlalchemy as sa
-from fastapi import HTTPException, Query
+from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    RootModel,
-    TypeAdapter,
-    ValidationError,
-    field_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from sqlalchemy import Select
 from sqlalchemy.dialects import mysql
 from sqlalchemy.sql import operators, visitors
@@ -27,45 +19,6 @@ from sqlalchemy.sql.elements import Label, UnaryExpression
 from sqlalchemy.sql.selectable import Join
 
 import fastsqla
-
-__all__ = [
-    "Meta",
-    "Page",
-    "Paginate",
-    "PaginateType",
-    "PaginationParameters",
-    "ParametersDependency",
-    "new_pagination",
-]
-
-
-class Meta(RootModel[dict[str, str | None]]):
-    root: dict[str, str | None] = Field(
-        min_length=1, max_length=1, description="One named cursor, or null at the end."
-    )
-
-    @property
-    def next_cursor(self) -> str | None:
-        return next(iter(self.root.values()))
-
-
-class Page[T](fastsqla.Collection[T]):
-    """Forward page with a continuation cursor or null at the end."""
-
-    meta: Meta
-
-
-type PaginateType[T] = Callable[[Select], Awaitable[Page[T]]]
-
-
-class PaginationParameters(TypedDict):
-    cursor_name: str
-    cursor: str | None
-    limit: int | None
-
-
-type ParametersDependency = Callable[..., Awaitable[PaginationParameters]]
-
 
 type _Value = int | str | UUID | datetime | date | Decimal
 
@@ -243,112 +196,90 @@ def _condition(
     return sa.and_(bound, sa.or_(*terms))
 
 
-def new_pagination[T](
-    default_page_size: int = 10,
-    max_page_size: int = 1000,
+async def _execute[T](
+    session: fastsqla.Session,
+    stmt: Select,
+    limit: int,
+    row_mapper: Callable[[sa.Row], T],
     *,
-    parameters_dependency: ParametersDependency | None = None,
-    row_mapper: Callable[[sa.Row], T] = lambda row: row[0],
-) -> Any:
-    """Create a generic pagination dependency: `Paginate = new_pagination(...)`.
+    previous_cursor: str | None = None,
+    next_cursor: str | None = None,
+) -> tuple[list[T], str | None, str | None]:
+    order = _order(stmt)
+    dialect = session.get_bind(clause=stmt).dialect.name
+    if dialect == "sqlite" and any(
+        term.column.type.python_type is Decimal for term in order
+    ):
+        raise ValueError("SQLite decimal ordering cannot preserve cursor precision")
+    columns = [term.column for term in order]
+    reverse = previous_cursor is not None
+    if reverse:
+        rev = [_OrderTerm(term.column, not term.descending) for term in order]
+        values = _decode(previous_cursor, order, dialect)
+        stmt = (
+            stmt.where(_condition(rev, values, dialect))
+            .order_by(None)
+            .order_by(*((sa.desc if t.descending else sa.asc)(t.column) for t in rev))
+        )
+    elif next_cursor is not None:
+        stmt = stmt.where(_condition(order, _decode(next_cursor, order, dialect), dialect))
+    stmt = stmt.add_columns(*(col.label(None) for col in columns)).limit(limit + 1)
+    result = await session.execute(stmt)
+    width = len(result.keys()) - len(columns)
+    frozen = result.freeze()
+    rows = frozen().all()
+    has_more = len(rows) > limit
+    keys = [tuple(row[-len(columns) :]) for row in rows[:limit]]
+    original = frozen().columns(*range(width)).all()[:limit]
+    if reverse:
+        keys.reverse()
+        original.reverse()
+    has_prev = has_more if reverse else bool(keys) and next_cursor is not None
+    has_next = bool(keys) if reverse else has_more
+    prev_out = _encode(order, keys[0]) if has_prev else None
+    next_out = _encode(order, keys[-1]) if has_next else None
+    return [row_mapper(row) for row in original], prev_out, next_out
 
-    Annotate the endpoint argument as `Paginate[T]`. Pagination fields come from
-    query parameters unless a custom extraction dependency is supplied.
 
-    Args:
-        default_page_size: Default limit when the client omits it.
-        max_page_size: Maximum accepted limit.
-        parameters_dependency: Async FastAPI dependency returning a cursor name,
-            cursor value, and limit. A `None` limit uses `default_page_size`.
-        row_mapper: Maps each original result row to exactly one response item.
-
-    Returns:
-        Generic annotated dependency with a one-row-to-one-item mapper.
-
-    Raises:
-        TypeError: The parameter dependency is not async.
-        ValueError: Page-size bounds or the supplied Select are unsupported.
-    """
+def _validate_factory_args(default_size: int, max_size: int, params_dep: Any):
     if (
-        type(default_page_size) is not int
-        or type(max_page_size) is not int
-        or not 1 <= default_page_size <= max_page_size
+        type(default_size) is not int
+        or type(max_size) is not int
+        or not 1 <= default_size <= max_size
     ):
         raise ValueError("Require 1 <= default_page_size <= max_page_size")
-    if parameters_dependency is not None and not (
-        callable(parameters_dependency)
+    if params_dep is not None and not (
+        callable(params_dep)
         and (
-            inspect.iscoroutinefunction(parameters_dependency)
-            or inspect.iscoroutinefunction(type(parameters_dependency).__call__)
+            inspect.iscoroutinefunction(params_dep)
+            or inspect.iscoroutinefunction(type(params_dep).__call__)
         )
     ):
         raise TypeError("parameters_dependency must be async")
-    class Parameters(BaseModel):
-        model_config = ConfigDict(strict=True, extra="forbid")
-
-        cursor_name: str = Field(min_length=1)
-        cursor: str | None = Field(min_length=1)
-        limit: int | None = Field(ge=1, le=max_page_size)
-
-        @field_validator("cursor_name")
-        @classmethod
-        def valid_cursor_name(cls, name: str) -> str:
-            if name != name.strip():
-                raise ValueError("Cursor name cannot have surrounding whitespace")
-            return name
-
-    async def query_parameters(
-        cursor: str | None = Query(None, min_length=1, alias="next_cursor"),
-        limit: int = Query(default_page_size, ge=1, le=max_page_size),
-    ) -> PaginationParameters:
-        return {"cursor_name": "next_cursor", "cursor": cursor, "limit": limit}
-
-    if parameters_dependency is None:
-        parameters_dependency = query_parameters
-
-    async def dependency(
-        session: fastsqla.Session,
-        parameters: Annotated[PaginationParameters, fastsqla.Depends(parameters_dependency)],
-    ) -> PaginateType[T]:
-        try:
-            validated = Parameters.model_validate(parameters)
-        except ValidationError as error:
-            raise RequestValidationError(
-                error.errors(include_url=False, include_input=False)
-            ) from error
-        cursor_name = validated.cursor_name
-        cursor = validated.cursor
-        limit = validated.limit if validated.limit is not None else default_page_size
-
-        async def paginate(stmt: Select) -> Page[T]:
-            order = _order(stmt)
-            dialect = session.get_bind(clause=stmt).dialect.name
-            if dialect == "sqlite" and any(
-                term.column.type.python_type is Decimal for term in order
-            ):
-                raise ValueError("SQLite decimal ordering cannot preserve cursor precision")
-            columns = [term.column for term in order]
-            if cursor is not None:
-                values = _decode(cursor, order, dialect)
-                stmt = stmt.where(_condition(order, values, dialect))
-            stmt = stmt.add_columns(*(col.label(None) for col in columns)).limit(limit + 1)
-            result = await session.execute(stmt)
-            width = len(result.keys()) - len(columns)
-            frozen = result.freeze()
-            rows = frozen().all()
-            next_cursor = None
-            if len(rows) > limit:
-                boundary = rows[limit - 1]
-                cursor_values = boundary[-len(columns) :]
-                next_cursor = _encode(order, cursor_values)
-            original = frozen().columns(*range(width)).all()
-            data = [row_mapper(row) for row in original[:limit]]
-            return Page(data=data, meta=Meta({cursor_name: next_cursor}))
-
-        return paginate
-
-    return Annotated[PaginateType[T], fastsqla.Depends(dependency)]
 
 
-Paginate = new_pagination()
-"""Inject a forward paginator accepting next_cursor and limit query parameters."""
+def _validate_cursor_name(name: str) -> str:
+    if name != name.strip():
+        raise ValueError("Cursor name cannot have surrounding whitespace")
+    return name
+
+
+def _validate_parameters[M: BaseModel](model: type[M], parameters: Any) -> M:
+    try:
+        return model.model_validate(parameters)
+    except ValidationError as error:
+        raise RequestValidationError(
+            error.errors(include_url=False, include_input=False)
+        ) from error
+
+
+def encode(stmt: Select, values: Sequence[Any]) -> str:
+    """Encode an opaque cursor token for a Select's ordering values."""
+    order = _order(stmt)
+    if (
+        isinstance(values, (str, bytes, bytearray))
+        or not isinstance(values, Sequence)
+        or len(values) != len(order)
+    ):
+        raise ValueError("Cursor values must be a sequence matching the query ordering")
+    return _encode(order, tuple(values))

@@ -141,7 +141,8 @@ following [`SQLAlchemy`'s best practices](https://docs.sqlalchemy.org/en/20/orm/
     ```
 
     Pass `meta.next_cursor` as `next_cursor` in the next query string. A `null` cursor
-    means the end of the results.
+    means the end of the results. For previous/next traversal, import `Page`, `Paginate`,
+    and `encode` from `fastsqla.cursor.bidirectional` (`previous_cursor` / `next_cursor`).
 
 * Pagination customization:
 
