@@ -1,6 +1,14 @@
 # CHANGELOG
 
 
+## v0.10.1 (2026-12-08)
+
+### Documentation
+
+- Document bidirectional cursor pagination ([#254](https://github.com/hadrien/FastSQLA/pull/254),
+  [`7d16ec0`](https://github.com/hadrien/FastSQLA/commit/7d16ec0794d853305b627e62c1332201cedc2c98))
+
+
 ## v0.10.0 (2026-12-08)
 
 ### Chores
@@ -16,6 +24,9 @@
 - **deps-dev**: Bump httpx from 0.28.1 to 0.29.0
   ([#250](https://github.com/hadrien/FastSQLA/pull/250),
   [`f02dd11`](https://github.com/hadrien/FastSQLA/commit/f02dd115125f6dd1ba2b348e98e3d5ed1c23418f))
+
+- **release**: V0.10.0
+  ([`98270c1`](https://github.com/hadrien/FastSQLA/commit/98270c1b73af86527b27087c53ba5893c750d284))
 
 ### Features
 
