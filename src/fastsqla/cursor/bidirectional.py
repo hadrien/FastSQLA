@@ -1,5 +1,5 @@
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any, Self, TypedDict
+from typing import Annotated, Any, TypedDict
 
 import pydantic
 import sqlalchemy as sa
@@ -17,7 +17,7 @@ __all__ = [
 ]
 
 
-def _pick(root: dict[str, str | None], name: str, other: str, index: int) -> str | None:
+def _resolve_cursor(root: dict[str, str | None], name: str, other: str, index: int) -> str | None:
     if name in root:
         return root[name]
     return next(v for k, v in root.items() if k != other) if other in root else list(root.values())[index]
@@ -25,16 +25,16 @@ def _pick(root: dict[str, str | None], name: str, other: str, index: int) -> str
 
 class Meta(pydantic.RootModel[dict[str, str | None]]):
     root: dict[str, str | None] = pydantic.Field(
-        min_length=2, max_length=2, description="Two named cursors, or null at either end."
+        min_length=2, max_length=2, description="Two named cursors, or null at end."
     )
 
     @property
     def previous_cursor(self) -> str | None:
-        return _pick(self.root, "previous_cursor", "next_cursor", 0)
+        return _resolve_cursor(self.root, "previous_cursor", "next_cursor", 0)
 
     @property
     def next_cursor(self) -> str | None:
-        return _pick(self.root, "next_cursor", "previous_cursor", 1)
+        return _resolve_cursor(self.root, "next_cursor", "previous_cursor", 1)
 
 
 class Page[T](fastsqla.Collection[T]):
@@ -55,6 +55,14 @@ class PaginationParameters(TypedDict):
     limit: int | None
 
 
+def _validate_cursors(model: Any) -> Any:
+    if model.previous_cursor_name == model.next_cursor_name:
+        raise ValueError("Cursor names must be distinct")
+    if model.previous_cursor is not None and model.next_cursor is not None:
+        raise ValueError("previous_cursor and next_cursor are mutually exclusive")
+    return model
+
+
 def new_pagination[T](
     default_page_size: int = 10, max_page_size: int = 1000, *,
     parameters_dependency: ParametersDependency | None = None,
@@ -70,17 +78,10 @@ def new_pagination[T](
         previous_cursor: str | None = pydantic.Field(min_length=1)
         next_cursor: str | None = pydantic.Field(min_length=1)
         limit: int | None = pydantic.Field(ge=1, le=max_page_size)
-        valid_names = pydantic.field_validator("previous_cursor_name", "next_cursor_name")(
-            _core._validate_cursor_name
-        )
-
-        @pydantic.model_validator(mode="after")
-        def valid_cursors(self) -> Self:
-            if self.previous_cursor_name == self.next_cursor_name:
-                raise ValueError("Cursor names must be distinct")
-            if self.previous_cursor is not None and self.next_cursor is not None:
-                raise ValueError("previous_cursor and next_cursor are mutually exclusive")
-            return self
+        valid_names = pydantic.field_validator(
+            "previous_cursor_name", "next_cursor_name"
+        )(_core._validate_cursor_name)
+        valid_cursors = pydantic.model_validator(mode="after")(_validate_cursors)
 
     async def query_parameters(
         previous_cursor: str | None = Query(None, min_length=1),
@@ -98,16 +99,15 @@ def new_pagination[T](
         session: fastsqla.Session,
         parameters: Annotated[PaginationParameters, fastsqla.Depends(params_dep)],
     ) -> PaginateType[T]:
-        v = _core._validate_parameters(Parameters, parameters)
-        limit = v.limit if v.limit is not None else default_page_size
+        validated = _core._validate_parameters(Parameters, parameters)
+        limit = validated.limit if validated.limit is not None else default_page_size
 
         async def paginate(stmt: Select) -> Page[T]:
             data, prev_out, next_out = await _core._execute(
-                session, stmt, limit, row_mapper,
-                previous_cursor=v.previous_cursor, next_cursor=v.next_cursor,
+                session, stmt, limit, row_mapper, previous_cursor=validated.previous_cursor,
+                next_cursor=validated.next_cursor, include_previous=True
             )
-            meta = Meta({v.previous_cursor_name: prev_out, v.next_cursor_name: next_out})
-            return Page(data=data, meta=meta)
+            return Page(data=data, meta=Meta({validated.previous_cursor_name: prev_out, validated.next_cursor_name: next_out}))
 
         return paginate
 

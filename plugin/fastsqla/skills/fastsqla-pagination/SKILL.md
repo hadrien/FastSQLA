@@ -36,11 +36,11 @@ See the [cursor guide](https://hadrien.github.io/FastSQLA/pagination/index.md) f
 
 ### `fastsqla.cursor.bidirectional.Page[T]` — bidirectional cursor pagination
 
-Use `fastsqla.cursor.bidirectional.Paginate[T]` (`previous_cursor`, `next_cursor`, `limit`)
-for previous/next traversal in canonical order (both cursors together return `HTTP 422`).
-Customize with `bidirectional.new_pagination(...)` and `bidirectional.PaginationParameters`.
-Use `fastsqla.cursor.encode(stmt, values)` (also `bidirectional.encode`) to emit a cursor
-from a detail endpoint matching the list query's `ORDER BY` tuple.
+Use `fastsqla.cursor.bidirectional.Paginate[T]` (`previous_cursor`, `next_cursor`,
+`limit`) for previous/next traversal in canonical order (both cursors return `HTTP 422`).
+Customize with `bidirectional.new_pagination(...)` and
+`bidirectional.PaginationParameters`. Use `fastsqla.cursor.encode(stmt, values)` (also
+`bidirectional.encode`) to emit a cursor from a detail endpoint matching the list query.
 
 ### `Page[T]` — paginated list with metadata
 

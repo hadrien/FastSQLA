@@ -70,14 +70,14 @@ def new_pagination[T](
         session: fastsqla.Session,
         parameters: Annotated[PaginationParameters, fastsqla.Depends(params_dep)],
     ) -> PaginateType[T]:
-        v = _core._validate_parameters(Parameters, parameters)
-        limit = v.limit if v.limit is not None else default_page_size
+        validated = _core._validate_parameters(Parameters, parameters)
+        limit = validated.limit if validated.limit is not None else default_page_size
 
         async def paginate(stmt: Select) -> Page[T]:
             data, _, next_out = await _core._execute(
-                session, stmt, limit, row_mapper, next_cursor=v.cursor
+                session, stmt, limit, row_mapper, next_cursor=validated.cursor
             )
-            return Page(data=data, meta=Meta({v.cursor_name: next_out}))
+            return Page(data=data, meta=Meta({validated.cursor_name: next_out}))
 
         return paginate
 

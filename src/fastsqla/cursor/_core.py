@@ -197,30 +197,20 @@ def _condition(
 
 
 async def _execute[T](
-    session: fastsqla.Session,
-    stmt: Select,
-    limit: int,
-    row_mapper: Callable[[sa.Row], T],
-    *,
-    previous_cursor: str | None = None,
-    next_cursor: str | None = None,
+    session: fastsqla.Session, stmt: Select, limit: int, row_mapper: Callable[[sa.Row], T],
+    *, previous_cursor: str | None = None, next_cursor: str | None = None,
+    include_previous: bool = False,
 ) -> tuple[list[T], str | None, str | None]:
     order = _order(stmt)
     dialect = session.get_bind(clause=stmt).dialect.name
-    if dialect == "sqlite" and any(
-        term.column.type.python_type is Decimal for term in order
-    ):
+    if dialect == "sqlite" and any(t.column.type.python_type is Decimal for t in order):
         raise ValueError("SQLite decimal ordering cannot preserve cursor precision")
     columns = [term.column for term in order]
     reverse = previous_cursor is not None
     if reverse:
-        rev = [_OrderTerm(term.column, not term.descending) for term in order]
-        values = _decode(previous_cursor, order, dialect)
-        stmt = (
-            stmt.where(_condition(rev, values, dialect))
-            .order_by(None)
-            .order_by(*((sa.desc if t.descending else sa.asc)(t.column) for t in rev))
-        )
+        rev = [_OrderTerm(t.column, not t.descending) for t in order]
+        stmt = stmt.where(_condition(rev, _decode(previous_cursor, order, dialect), dialect))
+        stmt = stmt.order_by(None).order_by(*((sa.desc if t.descending else sa.asc)(t.column) for t in rev))
     elif next_cursor is not None:
         stmt = stmt.where(_condition(order, _decode(next_cursor, order, dialect), dialect))
     stmt = stmt.add_columns(*(col.label(None) for col in columns)).limit(limit + 1)
@@ -234,25 +224,25 @@ async def _execute[T](
     if reverse:
         keys.reverse()
         original.reverse()
-    has_prev = has_more if reverse else bool(keys) and next_cursor is not None
+    has_prev = include_previous and (has_more if reverse else bool(keys) and next_cursor is not None)
     has_next = bool(keys) if reverse else has_more
-    prev_out = _encode(order, keys[0]) if has_prev else None
-    next_out = _encode(order, keys[-1]) if has_next else None
-    return [row_mapper(row) for row in original], prev_out, next_out
+    return (
+        [row_mapper(row) for row in original],
+        _encode(order, keys[0]) if has_prev else None,
+        _encode(order, keys[-1]) if has_next else None,
+    )
 
 
-def _validate_factory_args(default_size: int, max_size: int, params_dep: Any):
+def _validate_factory_args(default_page_size: int, max_page_size: int, parameters_dependency: Any):
     if (
-        type(default_size) is not int
-        or type(max_size) is not int
-        or not 1 <= default_size <= max_size
+        type(default_page_size) is not int or type(max_page_size) is not int
+        or not 1 <= default_page_size <= max_page_size
     ):
         raise ValueError("Require 1 <= default_page_size <= max_page_size")
-    if params_dep is not None and not (
-        callable(params_dep)
-        and (
-            inspect.iscoroutinefunction(params_dep)
-            or inspect.iscoroutinefunction(type(params_dep).__call__)
+    if parameters_dependency is not None and not (
+        callable(parameters_dependency) and (
+            inspect.iscoroutinefunction(parameters_dependency)
+            or inspect.iscoroutinefunction(type(parameters_dependency).__call__)
         )
     ):
         raise TypeError("parameters_dependency must be async")
@@ -268,18 +258,15 @@ def _validate_parameters[M: BaseModel](model: type[M], parameters: Any) -> M:
     try:
         return model.model_validate(parameters)
     except ValidationError as error:
-        raise RequestValidationError(
-            error.errors(include_url=False, include_input=False)
-        ) from error
+        raise RequestValidationError(error.errors(include_url=False, include_input=False)) from error
 
 
 def encode(stmt: Select, values: Sequence[Any]) -> str:
-    """Encode an opaque cursor token for a Select's ordering values."""
+    """Encode a base64url cursor for `stmt`'s ORDER BY key `values`."""
     order = _order(stmt)
     if (
         isinstance(values, (str, bytes, bytearray))
-        or not isinstance(values, Sequence)
-        or len(values) != len(order)
+        or not isinstance(values, Sequence) or len(values) != len(order)
     ):
         raise ValueError("Cursor values must be a sequence matching the query ordering")
     return _encode(order, tuple(values))

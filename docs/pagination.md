@@ -181,7 +181,7 @@ Use `fastsqla.cursor.bidirectional` for previous/next traversal (`previous_curso
 `next_cursor`, `limit`) in one SQL query while preserving canonical ordering:
 
 ```python
-from fastsqla.cursor import bidirectional, encode
+from fastsqla.cursor import bidirectional
 
 @app.get("/heroes")
 async def list_heroes(paginate: bidirectional.Paginate[Hero]) -> bidirectional.Page[HeroModel]:
@@ -189,8 +189,8 @@ async def list_heroes(paginate: bidirectional.Paginate[Hero]) -> bidirectional.P
 ```
 
 Passing both cursors returns `HTTP 422`. Customize with `bidirectional.new_pagination()`
-and `bidirectional.PaginationParameters`. Use `encode(stmt, values)` on detail endpoints to
-emit an opaque cursor matching the list query's ordering.
+and `bidirectional.PaginationParameters`. Use `fastsqla.cursor.encode(stmt, values)` on
+detail endpoints to emit an opaque cursor matching the list query's ordering.
 
 ## `SQLModel` example
 

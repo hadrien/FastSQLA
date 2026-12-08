@@ -738,19 +738,19 @@ async def bi_page(
 @mark.parametrize(
     ("keys", "expected"),
     [
-        param("cohort id", "11 12 21 22 31", id="ascending"),
-        param("-cohort -id", "31 22 21 12 11", id="descending"),
+        param("cohort id", "11 12 21 22 31", id="asc"),
+        param("-cohort -id", "31 22 21 12 11", id="desc"),
         param("cohort -id", "12 11 22 21 31", id="mixed"),
-        param("-cohort id", "31 21 22 11 12", id="reverse-mixed"),
+        param("-cohort id", "31 21 22 11 12", id="rev-mixed"),
         *(param(f"{k} cohort id", "11 12 21 22 31", id=k) for k in ("day", "timestamp", "token")),
     ],
 )
 async def test_bidirectional_round_trip(
     item: type[Any], session: AsyncSession, statements: list[str], keys: str, expected: str
 ):
-    stmt = select(item).order_by(
-        *((desc if k.startswith("-") else asc)(getattr(item, k.lstrip("-"))) for k in keys.split())
-    )
+    stmt = select(item).order_by(*(
+        (desc if k.startswith("-") else asc)(getattr(item, k.lstrip("-"))) for k in keys.split()
+    ))
     statements.clear()
     p1 = await bi_page(session, stmt, limit=2)
     p2 = await bi_page(session, stmt, limit=1, next_cursor=p1.meta.next_cursor)
@@ -774,7 +774,8 @@ async def test_bidirectional_round_trip(
     ],
 )
 async def test_encode_splits_around_item(
-    item: type[Any], session: AsyncSession, values: tuple[int, int], before: list[str], after: list[str]
+    item: type[Any], session: AsyncSession, values: tuple[int, int],
+    before: list[str], after: list[str],
 ):
     from fastsqla import cursor
 
@@ -788,19 +789,23 @@ async def test_encode_splits_around_item(
 
 
 @mark.parametrize(
-    ("ordered", "values"),
-    [
-        param(False, (1, 1), id="unordered"), param(True, "11", id="str"),
-        param(True, b"11", id="bytes"), param(True, 123, id="int"),
-        param(True, (1,), id="too-few"), param(True, (1, 2, 3), id="too-many"),
-        param(True, ("1", 1), id="wrong-type"), param(True, (True, 1), id="bool"),
-    ],
+    "values",
+    [param("11", id="str"), param(b"11", id="bytes"), param(123, id="int"),
+     param((1,), id="few"), param((1, 2, 3), id="many"),
+     param(("1", 1), id="type"), param((True, 1), id="bool")],
 )
-def test_encode_rejects_invalid_inputs(item: type[Any], ordered: bool, values: Any):
+def test_encode_rejects_invalid_values(item: type[Any], values: Any):
     from fastsqla import cursor
 
     with raises(ValueError):
-        cursor.encode(select(item).order_by(item.cohort, item.id) if ordered else select(item), values)
+        cursor.encode(select(item).order_by(item.cohort, item.id), values)
+
+
+def test_encode_rejects_unordered_stmt(item: type[Any]):
+    from fastsqla import cursor
+
+    with raises(ValueError, match="explicit unique ordering"):
+        cursor.encode(select(item), (1, 1))
 
 
 def mount_bi(app: FastAPI, item: type[Any], parameters_dependency: Any = None):
@@ -823,42 +828,48 @@ async def test_bidirectional_http_and_openapi_coexistence(
         return await paginate(select(item.name).order_by(item.cohort, item.id))
 
     mount_bi(app, item)
-    p1 = (await client.get("/bi", params={"limit": 2})).json()
-    p2 = (await client.get("/bi", params={"limit": 2, "next_cursor": p1["meta"]["next_cursor"]})).json()
-    back = (await client.get("/bi", params={"limit": 2, "previous_cursor": p2["meta"]["previous_cursor"]})).json()
+    p1: dict[str, Any] = (await client.get("/bi", params={"limit": 2})).json()
+    p2: dict[str, Any] = (await client.get("/bi", params={"limit": 2, "next_cursor": p1["meta"]["next_cursor"]})).json()
+    back: dict[str, Any] = (await client.get("/bi", params={"limit": 2, "previous_cursor": p2["meta"]["previous_cursor"]})).json()
     assert p1["data"] == ["11", "12"] and p1["meta"]["previous_cursor"] is None
     assert p2["data"] == ["21", "22"] and back["data"] == ["11", "12"] and back["meta"]["previous_cursor"] is None
-    schema = app.openapi()
-    assert {p["name"] for p in schema["paths"]["/forward"]["get"]["parameters"]} == {"next_cursor", "limit"}
-    assert {p["name"] for p in schema["paths"]["/bi"]["get"]["parameters"]} == {"previous_cursor", "next_cursor", "limit"}
-    metas = [s for n, s in schema["components"]["schemas"].items() if n.endswith("Meta")]
+    paths = app.openapi()["paths"]
+    assert {p["name"] for p in paths["/forward"]["get"]["parameters"]} == {"next_cursor", "limit"}
+    assert {p["name"] for p in paths["/bi"]["get"]["parameters"]} == {"previous_cursor", "next_cursor", "limit"}
+    metas = [s for n, s in app.openapi()["components"]["schemas"].items() if n.endswith("Meta")]
     assert sorted((s["minProperties"], s["maxProperties"]) for s in metas) == [(1, 1), (2, 2)]
 
 
 @mark.parametrize(
-    ("params", "names"),
-    [
-        param({"previous_cursor": "a", "next_cursor": "b"}, None, id="both-cursors"),
-        param({"previous_cursor": "invalid"}, None, id="bad-previous"),
-        param({"next_cursor": "invalid"}, None, id="bad-next"),
-        param({}, ("c", "c"), id="duplicate-names"),
-        param({}, (" a ", "b"), id="whitespace-name"),
-        param({}, ("", "b"), id="empty-name"),
-    ],
+    "params",
+    [param({"previous_cursor": "a", "next_cursor": "b"}, id="both"),
+     param({"previous_cursor": "invalid"}, id="bad-prev"),
+     param({"next_cursor": "invalid"}, id="bad-next")],
 )
-async def test_bidirectional_rejects_invalid_params_before_sql(
-    app: FastAPI, client: AsyncClient, item: type[Any], statements: list[str],
-    params: dict, names: tuple[str, str] | None,
+async def test_bidirectional_rejects_bad_http_params(
+    app: FastAPI, client: AsyncClient, item: type[Any], statements: list[str], params: dict[str, str]
 ):
-    async def custom() -> dict:
+    mount_bi(app, item)
+    statements.clear()
+    assert (await client.get("/bi", params=params)).status_code == 422 and not statements
+
+
+@mark.parametrize(
+    "names",
+    [param(("c", "c"), id="dup"), param((" a ", "b"), id="ws"), param(("", "b"), id="empty")],
+)
+async def test_bidirectional_rejects_bad_custom_names(
+    app: FastAPI, client: AsyncClient, item: type[Any], statements: list[str], names: tuple[str, str]
+):
+    async def custom() -> dict[str, Any]:
         return {
             "previous_cursor_name": names[0], "next_cursor_name": names[1],
             "previous_cursor": None, "next_cursor": None, "limit": 2,
         }
 
-    mount_bi(app, item, custom if names else None)
+    mount_bi(app, item, custom)
     statements.clear()
-    assert (await client.get("/bi", params=params)).status_code == 422 and not statements
+    assert (await client.get("/bi")).status_code == 422 and not statements
 
 
 async def test_bidirectional_custom_names_and_meta_properties(
@@ -885,8 +896,12 @@ async def test_bidirectional_custom_names_and_meta_properties(
     assert bidirectional.Meta({"after": "n", "previous_cursor": "p"}).next_cursor == "n"
 
 
-@mark.parametrize("meta", [{}, {"previous_cursor": None}, {"a": None, "b": None, "c": None}, {"a": 1, "b": None}])
-def test_bidirectional_metadata_requires_two_cursors(meta: dict):
+@mark.parametrize(
+    "meta",
+    [param({}, id="empty"), param({"previous_cursor": None}, id="one"),
+     param({"a": None, "b": None, "c": None}, id="three"), param({"a": 1, "b": None}, id="int")],
+)
+def test_bidirectional_metadata_requires_two_cursors(meta: dict[str, Any]):
     from fastsqla.cursor import bidirectional
 
     with raises(ValidationError):
