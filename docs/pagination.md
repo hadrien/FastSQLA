@@ -175,6 +175,23 @@ mapper breaks pagination.
 Cursors contain readable ordering values. Apply authorization on every request and keep
 sensitive fields out of the ordering keys.
 
+## Bidirectional cursor pagination
+
+Use `fastsqla.cursor.bidirectional` for previous/next traversal (`previous_cursor`,
+`next_cursor`, `limit`) in one SQL query while preserving canonical ordering:
+
+```python
+from fastsqla.cursor import bidirectional
+
+@app.get("/heroes")
+async def list_heroes(paginate: bidirectional.Paginate[Hero]) -> bidirectional.Page[HeroModel]:
+    return await paginate(select(Hero).order_by(Hero.id))
+```
+
+Passing both cursors returns `HTTP 422`. Customize with `bidirectional.new_pagination()`
+and `bidirectional.PaginationParameters`. Use `fastsqla.cursor.encode(stmt, values)` on
+detail endpoints to emit an opaque cursor matching the list query's ordering.
+
 ## `SQLModel` example
 
 ```python

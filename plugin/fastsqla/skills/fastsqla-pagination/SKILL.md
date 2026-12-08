@@ -2,10 +2,11 @@
 name: fastsqla-pagination
 description: >
   Paginate SQLAlchemy select queries in FastAPI endpoints using FastSQLA.
-  Covers fastsqla.Paginate (offset/limit) and fastsqla.cursor.Paginate
-  (forward-only cursor/limit),
-  Page/Item/Collection response models, and the new_pagination() factory
-  for custom page sizes, count queries, and result processing.
+  Covers fastsqla.Paginate (offset/limit), fastsqla.cursor.Paginate
+  (forward-only cursor/limit), fastsqla.cursor.bidirectional.Paginate
+  (bidirectional cursor/limit), fastsqla.cursor.encode, Page/Item/Collection
+  response models, and the new_pagination() factory for custom page sizes,
+  count queries, and result processing.
 ---
 
 # FastSQLA Pagination
@@ -32,6 +33,14 @@ need only declare their filter fields
 when pagination comes from the query string.
 Keep filters fixed and reapply authorization. Cursors expose values and read live data.
 See the [cursor guide](https://hadrien.github.io/FastSQLA/pagination/index.md) for supported queries.
+
+### `fastsqla.cursor.bidirectional.Page[T]` — bidirectional cursor pagination
+
+Use `fastsqla.cursor.bidirectional.Paginate[T]` (`previous_cursor`, `next_cursor`,
+`limit`) for previous/next traversal in canonical order (both cursors return `HTTP 422`).
+Customize with `bidirectional.new_pagination(...)` and
+`bidirectional.PaginationParameters`. Use `fastsqla.cursor.encode(stmt, values)` (also
+`bidirectional.encode`) to emit a cursor from a detail endpoint matching the list query.
 
 ### `Page[T]` — paginated list with metadata
 
@@ -333,6 +342,9 @@ async def list_heroes(paginate: Paginate[Hero]) -> Page[Hero]:
 | What you need                          | What to use                                                                                       |
 |----------------------------------------|---------------------------------------------------------------------------------------------------|
 | Standard pagination (offset/limit)     | `Paginate[T]`                                                                                     |
+| Forward cursor pagination              | `fastsqla.cursor.Paginate[T]` / `fastsqla.cursor.Page[T]`                                         |
+| Bidirectional cursor pagination        | `fastsqla.cursor.bidirectional.Paginate[T]` / `fastsqla.cursor.bidirectional.Page[T]`             |
+| Encode cursor for a detail item        | `fastsqla.cursor.encode(stmt, values)`                                                            |
 | Custom page sizes                      | `Annotated[PaginateType[T], Depends(new_pagination(default_page_size=..., max_page_size=...))]`   |
 | Custom count for joins                 | `new_pagination(query_count_dependency=my_count_dep)`                                             |
 | Multi-column select results            | `new_pagination(result_processor=lambda r: iter(r.mappings()))`                                   |
