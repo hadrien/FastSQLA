@@ -177,20 +177,123 @@ sensitive fields out of the ordering keys.
 
 ## Bidirectional cursor pagination
 
-Use `fastsqla.cursor.bidirectional` for previous/next traversal (`previous_cursor`,
-`next_cursor`, `limit`) in one SQL query while preserving canonical ordering:
+Use `fastsqla.cursor.bidirectional` for previous/next traversal in a single SQL query
+while preserving canonical `ORDER BY` ordering on both forward and backward pages:
 
-```python
+```python { .annotate }
 from fastsqla.cursor import bidirectional
 
 @app.get("/heroes")
-async def list_heroes(paginate: bidirectional.Paginate[Hero]) -> bidirectional.Page[HeroModel]:
-    return await paginate(select(Hero).order_by(Hero.id))
+async def list_heroes(
+    paginate: bidirectional.Paginate[Hero], # (1)!
+) -> bidirectional.Page[HeroModel]:
+    return await paginate(select(Hero).order_by(Hero.id)) # (2)!
 ```
 
-Passing both cursors returns `HTTP 422`. Customize with `bidirectional.new_pagination()`
-and `bidirectional.PaginationParameters`. Use `fastsqla.cursor.encode(stmt, values)` on
-detail endpoints to emit an opaque cursor matching the list query's ordering.
+1.  `bidirectional.Paginate` adds optional `previous_cursor`, `next_cursor`, and `limit`
+    query parameters. The default page size is 10, with a maximum of 1000.
+2.  Order by non-null columns with a unique tie-breaker. The same query rules from
+    [Choosing a query](#choosing-a-query) apply.
+
+### Query parameters
+
+| Parameter         | Type      | Default | Constraints / Description                                                                    |
+|-------------------|-----------|---------|----------------------------------------------------------------------------------------------|
+| `previous_cursor` | `string`  | omitted | Non-empty opaque cursor. Returns up to `limit` items strictly before it, in canonical order. |
+| `next_cursor`     | `string`  | omitted | Non-empty opaque cursor. Returns up to `limit` items strictly after it, in canonical order.  |
+| `limit`           | `integer` | `10`    | Page size between `1` and `max_page_size` (`1000` by default).                               |
+
+All invalid parameter combinations return `HTTP 422 Unprocessable Content`:
+
+- `previous_cursor` and `next_cursor` are mutually exclusive; passing both returns
+  `HTTP 422`.
+- Empty cursor strings, malformed cursors, or cursors whose ordering or key types do not
+  match the query return `HTTP 422`.
+- A `limit` outside `1..max_page_size` returns `HTTP 422`.
+
+### Response body
+
+`bidirectional.Page[T]` serializes to a JSON object with `data` and `meta`:
+
+```json
+{
+  "data": [
+    {
+      "id": 3,
+      "name": "Superman",
+      "secret_identity": "Clark Kent",
+      "age": 30
+    },
+    {
+      "id": 4,
+      "name": "Batman",
+      "secret_identity": "Bruce Wayne",
+      "age": 35
+    }
+  ],
+  "meta": {
+    "previous_cursor": "eyJ2IjoxLCJvcmRlciI6W1siaGVybyIsImlkIixmYWxzZSwiaW50Il1dLCJ2YWx1ZXMiOlszXX0",
+    "next_cursor": "eyJ2IjoxLCJvcmRlciI6W1siaGVybyIsImlkIixmYWxzZSwiaW50Il1dLCJ2YWx1ZXMiOls0XX0"
+  }
+}
+```
+
+| Field                  | Type               | Description                                                                                                                   |
+|------------------------|--------------------|-------------------------------------------------------------------------------------------------------------------------------|
+| `data`                 | `array`            | Page items in the query's canonical `ORDER BY` order, even when fetched with `previous_cursor`.                               |
+| `meta`                 | `object`           | Object containing exactly two keys (`previous_cursor` and `next_cursor` by default).                                          |
+| `meta.previous_cursor` | `string` or `null` | Cursor pointing at the first returned item, or `null` on an uncursored first page, an empty page, or when reaching the start. |
+| `meta.next_cursor`     | `string` or `null` | Cursor pointing at the last returned item, or `null` on an empty page or when an initial or forward request reaches the end.  |
+
+In Python, `page.meta` (`fastsqla.cursor.bidirectional.Meta`) exposes `.previous_cursor`
+and `.next_cursor` properties even when custom cursor names are configured.
+
+### Custom parameter dependency
+
+Use `bidirectional.new_pagination()` to configure `default_page_size`, `max_page_size`,
+`row_mapper`, or an async `parameters_dependency` returning
+`bidirectional.PaginationParameters`:
+
+```python
+from fastapi import Query
+from fastsqla.cursor import bidirectional
+
+async def get_parameters(
+    before: str | None = Query(None, min_length=1),
+    after: str | None = Query(None, min_length=1),
+    size: int | None = Query(None),
+) -> bidirectional.PaginationParameters:
+    return {
+        "previous_cursor_name": "before",
+        "next_cursor_name": "after",
+        "previous_cursor": before,
+        "next_cursor": after,
+        "limit": size,
+    }
+
+Paginate = bidirectional.new_pagination(
+    default_page_size=5,
+    max_page_size=50,
+    parameters_dependency=get_parameters,
+)
+```
+
+`previous_cursor_name` and `next_cursor_name` become the two keys in `meta` (for example,
+`"meta": {"before": ..., "after": ...}`). Both names must be distinct, non-empty strings
+without surrounding whitespace; invalid values return `HTTP 422 Unprocessable Content`.
+
+### Encoding a cursor for detail endpoints
+
+Use `fastsqla.cursor.encode(stmt, values)` (also exported as `bidirectional.encode`) to
+emit an opaque cursor matching a list endpoint's `ORDER BY` without running an extra
+query, for example on a detail endpoint so clients can open a window around that item:
+
+```python
+from fastsqla.cursor import encode
+
+stmt = select(Hero).order_by(Hero.id)
+cursor = encode(stmt, [hero.id])
+```
 
 ## `SQLModel` example
 

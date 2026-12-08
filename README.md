@@ -141,8 +141,48 @@ following [`SQLAlchemy`'s best practices](https://docs.sqlalchemy.org/en/20/orm/
     ```
 
     Pass `meta.next_cursor` as `next_cursor` in the next query string. A `null` cursor
-    means the end of the results. For previous/next traversal, import `Page`, `Paginate`,
-    and `encode` from `fastsqla.cursor.bidirectional` (`previous_cursor` / `next_cursor`).
+    means the end of the results.
+
+* Bidirectional cursor pagination for previous/next traversal:
+
+    ```python
+    from fastsqla.cursor.bidirectional import Page, Paginate
+
+    @app.get("/heros")
+    async def get_heros(paginate: Paginate[Hero]) -> Page[HeroModel]:
+        return await paginate(select(Hero).order_by(Hero.id))
+    ```
+
+    <center>
+
+    👇 `/heros?limit=2&next_cursor=eyJ2IjoxLCJvcmRlciI6W1siaGVybyIsImlkIixmYWxzZSwiaW50Il1dLCJ2YWx1ZXMiOlsyXX0` 👇
+
+    </center>
+
+    ```json
+    {
+      "data": [
+        {
+          "name": "Superman",
+          "secret_identity": "Clark Kent",
+          "id": 3
+        },
+        {
+          "name": "Batman",
+          "secret_identity": "Bruce Wayne",
+          "id": 4
+        }
+      ],
+      "meta": {
+        "previous_cursor": "eyJ2IjoxLCJvcmRlciI6W1siaGVybyIsImlkIixmYWxzZSwiaW50Il1dLCJ2YWx1ZXMiOlszXX0",
+        "next_cursor": "eyJ2IjoxLCJvcmRlciI6W1siaGVybyIsImlkIixmYWxzZSwiaW50Il1dLCJ2YWx1ZXMiOls0XX0"
+      }
+    }
+    ```
+
+    Pass `meta.previous_cursor` as `previous_cursor` or `meta.next_cursor` as
+    `next_cursor` in the next query string (never both). A `null` cursor means there are
+    no more items in that direction.
 
 * Pagination customization:
 
