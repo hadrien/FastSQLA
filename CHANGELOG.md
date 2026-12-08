@@ -1,6 +1,35 @@
 # CHANGELOG
 
 
+## v0.10.0 (2026-12-08)
+
+### Chores
+
+- **deps-dev**: Bump coverage from 7.17.4 to 7.17.5
+  ([#248](https://github.com/hadrien/FastSQLA/pull/248),
+  [`f85efa8`](https://github.com/hadrien/FastSQLA/commit/f85efa8ddbcb7efb80879b487caffa06e697fbd3))
+
+- **deps-dev**: Bump faker from 40.54.0 to 40.63.0
+  ([#249](https://github.com/hadrien/FastSQLA/pull/249),
+  [`c2dd6b9`](https://github.com/hadrien/FastSQLA/commit/c2dd6b9309646368afd655e4eefab6f89a8ffa95))
+
+- **deps-dev**: Bump httpx from 0.28.1 to 0.29.0
+  ([#250](https://github.com/hadrien/FastSQLA/pull/250),
+  [`f02dd11`](https://github.com/hadrien/FastSQLA/commit/f02dd115125f6dd1ba2b348e98e3d5ed1c23418f))
+
+### Features
+
+- Add bidirectional cursor pagination and cursor.encode
+  ([#253](https://github.com/hadrien/FastSQLA/pull/253),
+  [`3ede56c`](https://github.com/hadrien/FastSQLA/commit/3ede56c77c3b23cf717422e211f82e63cf8e578a))
+
+### Refactoring
+
+- Skip unused previous cursor encoding on forward pages
+  ([#253](https://github.com/hadrien/FastSQLA/pull/253),
+  [`3ede56c`](https://github.com/hadrien/FastSQLA/commit/3ede56c77c3b23cf717422e211f82e63cf8e578a))
+
+
 ## v0.9.36 (2026-11-26)
 
 ### Build System
@@ -8,6 +37,11 @@
 - **deps**: Bump fastapi from 0.163.2 to 0.165.0
   ([#247](https://github.com/hadrien/FastSQLA/pull/247),
   [`6095a25`](https://github.com/hadrien/FastSQLA/commit/6095a2552a25401e636a7e7a3979f5604abdb623))
+
+### Chores
+
+- **release**: V0.9.36
+  ([`9a66223`](https://github.com/hadrien/FastSQLA/commit/9a66223a0774f82e68e65ccfde7e747cbec6956e))
 
 
 ## v0.9.35 (2026-11-24)
