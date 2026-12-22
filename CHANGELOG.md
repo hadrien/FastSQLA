@@ -1,6 +1,14 @@
 # CHANGELOG
 
 
+## v0.10.4 (2026-12-22)
+
+### Build System
+
+- **deps**: Bump docutils ([#263](https://github.com/hadrien/FastSQLA/pull/263),
+  [`b452b07`](https://github.com/hadrien/FastSQLA/commit/b452b07f968654d4e3d8fabb478a049a5f826b2f))
+
+
 ## v0.10.3 (2026-12-22)
 
 ### Build System
@@ -8,6 +16,11 @@
 - **deps**: Bump fastapi from 0.165.0 to 0.168.1
   ([#262](https://github.com/hadrien/FastSQLA/pull/262),
   [`3c5a1a4`](https://github.com/hadrien/FastSQLA/commit/3c5a1a45e8e12ab5e3aae841f44f8f396ea2b20d))
+
+### Chores
+
+- **release**: V0.10.3
+  ([`f4aa5c1`](https://github.com/hadrien/FastSQLA/commit/f4aa5c10c33b82595e58d4647e543fa1e186aff2))
 
 
 ## v0.10.2 (2026-12-22)
