@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v0.10.6 (2026-12-25)
+
+### Build System
+
+- **deps**: Bump fastapi from 0.168.3 to 0.168.4
+  ([#266](https://github.com/hadrien/FastSQLA/pull/266),
+  [`46382bb`](https://github.com/hadrien/FastSQLA/commit/46382bbb942cf5e8b287482d0b6344e8cc4536f7))
+
+
 ## v0.10.5 (2026-12-23)
 
 ### Build System
@@ -14,6 +23,9 @@
 - **deps-dev**: Bump mkdocs-material from 9.8.2 to 9.8.3
   ([#264](https://github.com/hadrien/FastSQLA/pull/264),
   [`be8682f`](https://github.com/hadrien/FastSQLA/commit/be8682febde368ea9ae04cf4bbca0991cdc61382))
+
+- **release**: V0.10.5
+  ([`c2ec1f7`](https://github.com/hadrien/FastSQLA/commit/c2ec1f7b6f9409256fe2f7d0ac1b2b4d3d11e96c))
 
 
 ## v0.10.4 (2026-12-22)
