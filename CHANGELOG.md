@@ -1,6 +1,21 @@
 # CHANGELOG
 
 
+## v0.10.7 (2026-12-29)
+
+### Build System
+
+- **deps**: Bump fastapi from 0.168.4 to 0.168.5
+  ([#268](https://github.com/hadrien/FastSQLA/pull/268),
+  [`16821ab`](https://github.com/hadrien/FastSQLA/commit/16821aba3a36feded93df39479e2fd77fb9d24ce))
+
+### Chores
+
+- **deps-dev**: Bump faker from 40.69.0 to 40.83.0
+  ([#267](https://github.com/hadrien/FastSQLA/pull/267),
+  [`1d183de`](https://github.com/hadrien/FastSQLA/commit/1d183de389629979765c4e8863aae2a2ab73d2d7))
+
+
 ## v0.10.6 (2026-12-25)
 
 ### Build System
@@ -8,6 +23,11 @@
 - **deps**: Bump fastapi from 0.168.3 to 0.168.4
   ([#266](https://github.com/hadrien/FastSQLA/pull/266),
   [`46382bb`](https://github.com/hadrien/FastSQLA/commit/46382bbb942cf5e8b287482d0b6344e8cc4536f7))
+
+### Chores
+
+- **release**: V0.10.6
+  ([`34d03ff`](https://github.com/hadrien/FastSQLA/commit/34d03ff52be38ebf929b8423f3af6258489d3cbe))
 
 
 ## v0.10.5 (2026-12-23)
