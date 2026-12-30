@@ -1,6 +1,15 @@
 # CHANGELOG
 
 
+## v0.10.9 (2026-12-30)
+
+### Build System
+
+- **deps**: Bump sqlmodel from 0.0.52 to 0.0.53
+  ([#270](https://github.com/hadrien/FastSQLA/pull/270),
+  [`baebf8d`](https://github.com/hadrien/FastSQLA/commit/baebf8df1968a87dffc700edf1bd5c9f750d6549))
+
+
 ## v0.10.8 (2026-12-29)
 
 ### Build System
@@ -8,6 +17,11 @@
 - **deps**: Bump sqlmodel from 0.0.51 to 0.0.52
   ([#269](https://github.com/hadrien/FastSQLA/pull/269),
   [`465f05b`](https://github.com/hadrien/FastSQLA/commit/465f05b00eac722046cabe7dab2f4c0c78c7a3fb))
+
+### Chores
+
+- **release**: V0.10.8
+  ([`fa09e9a`](https://github.com/hadrien/FastSQLA/commit/fa09e9afb5f759238f6bfd914c0291af5addad15))
 
 
 ## v0.10.7 (2026-12-29)
