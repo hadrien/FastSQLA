@@ -1597,16 +1597,16 @@ asyncio = [
 
 [[package]]
 name = "sqlmodel"
-version = "0.0.52"
+version = "0.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "sqlalchemy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/24/4d/723bd7df4ca812c6e1f9fad367e7b017662ba7b73fdc0567c471ff87e0d7/sqlmodel-0.0.52.tar.gz", hash = "sha256:8830ca2d7c1b92f009abebb5188beb9b29dce5738779df0f73fdc2de080122c9", size = 100472, upload-time = "2026-12-25T13:52:29.359Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/86/14/8901f0f78e77c736947f1b03932846bcdc4c56dba0f8aeff456d0c2e0347/sqlmodel-0.0.53.tar.gz", hash = "sha256:9afccb5f4e4c11241198d20f6c9f5258ab06d159db20271c0f3c1da9dc9dd3af", size = 101702, upload-time = "2026-12-26T11:53:59.657Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/61/9c/cee665acf7e1232bde3161d87db42f50354ca6453df506c2854b60e50338/sqlmodel-0.0.52-py3-none-any.whl", hash = "sha256:e8b6f579df14dd3dc4c9621b195c81c0e086503a76b4b766bcc045c3304cfcdc", size = 32799, upload-time = "2026-12-25T13:52:28.401Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/23/60d98ce45357dcbf7ac91b92f8a7b8b83576e36f6c3038f8a9a5591d28c6/sqlmodel-0.0.53-py3-none-any.whl", hash = "sha256:a04f43a408d028940c0943cd5a4d855c030e741878c18bb2e4ff7cffb3998de8", size = 33220, upload-time = "2026-12-26T11:53:58.703Z" },
 ]
 
 [[package]]
